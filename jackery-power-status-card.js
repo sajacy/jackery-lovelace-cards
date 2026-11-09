@@ -113,6 +113,20 @@ class JackeryPowerStatusCard extends HTMLElement {
     return match ? match.slice("sensor.".length, -"_ac_power_solar_panel".length) : null;
   }
 
+  // With several portables, state order decides _findEntity's pick, so total them all
+  _solarPowerEntities() {
+    if (!this._hass) return [];
+    if (this._config.solar_device_prefix) return [`sensor.${this._config.solar_device_prefix}_ac_power_solar_panel`];
+    return Object.keys(this._hass.states).filter(
+      (k) => k.startsWith("sensor.") && k.endsWith("_ac_power_solar_panel")
+    );
+  }
+
+  _solarPowerTotal() {
+    const values = this._solarPowerEntities().map((id) => this._num(id)).filter((v) => v !== null);
+    return values.length ? values.reduce((a, b) => a + b, 0) : null;
+  }
+
   // -- State helpers ------------------------------------------------------
 
   _state(entityId) {
@@ -144,7 +158,7 @@ class JackeryPowerStatusCard extends HTMLElement {
     const solarPrefix = this._getSolarPrefix();
     const gbPrefix = switchPrefix || solarPrefix;
     const ids = [
-      this._findEntity("_ac_power_solar_panel", "sensor"),
+      ...this._solarPowerEntities(),
       this._findEntity("_solar_status", "sensor"),
       this._findEntity("_parallel_connection", "sensor"),
       this._config.solar_efficiency_entity || null,
@@ -227,8 +241,7 @@ class JackeryPowerStatusCard extends HTMLElement {
     }
 
     // Solar half
-    const solarPowerEntity = solarPrefix ? `sensor.${solarPrefix}_ac_power_solar_panel` : null;
-    const solarPower = this._num(solarPowerEntity);
+    const solarPower = solarPrefix ? this._solarPowerTotal() : null;
     const solarType = this._text(this._findEntity("_solar_status", "sensor"));
     const parallel = this._text(this._findEntity("_parallel_connection", "sensor"));
     const solarActive = solarPower !== null && solarPower > 0;
